@@ -212,7 +212,7 @@
   <header class="top">
     <h1>经营测算器</h1>
     <div class="sub">改左边任何一个数，右边立刻重算。金额单位万元。按年份的数填在左上角所选的那一年，没填的年份沿用前一年。默认值大多是估算，签约前按实际情况改；每一项旁边的「恢复默认」只恢复那一项。</div>
-    <a class="btn" href="../proposal/index-v6.html#x-c5">← 回到讲稿</a>
+    <a class="btn" href="../proposal/index-v7.html#x-c5">← 回到讲稿</a>
     <button class="btn" type="button" id="reset">恢复默认值</button>
   </header>
   <div class="card presets" id="presets" aria-label="预设"></div>
@@ -288,7 +288,7 @@
    - 合作公司：风险准备金按收入比例提、上限随上一年总收入；企业所得税不把提的准备金当费用扣，用准备金付的退款才扣；
      法定公积金累计到注册资本 × 上限比例后不再提；可分配利润按比例分红，其余留作公司现金（cash）；年末账上现金（cashOnHand）
    - 每个人、每方在每项业务上的税（tx）供页面切换税前、税后；每项业务按人记下分到每个人的钱（pp），供图表按人、按项目显示组成
-   - selfCheck() 用一组固定场景（deckInput）核对算法，开发时用，页面不显示 */
+   - selfCheck() 按默认值核对算法，开发时用，页面不显示 */
 const CALC = (() => {
   const num = x => (Number.isFinite(+x) ? +x : 0);
   const isSet = x => x !== null && x !== undefined && x !== "";
@@ -778,25 +778,13 @@ const CALC = (() => {
     return [...msgs].map(([k, ys]) => (ys.length ? `${k}：${ys.join("、")}` : k));
   }
 
-  /* 核对算法用的固定场景：销售合伙人 1 与其他销售 1；ERP 4／2 家、只算现场实施 30 天；降本增效项目 4 万、3／2 家、不含实施、销售合伙人 1 当试验厂；
-     GEO 2／2 家；线下课 4 期在其他工厂；不算税与法定公积金；没有人给自家工厂买。第一年应得到下面 12 个数 */
-  const DECK = [["总收入", r => r.gross, 209], ["技术方", r => r.parties.tech, 122.11], ["销售合伙人（合计）", r => r.parties.partners, 31.08],
-                ["其他销售（合计）", r => r.parties.other, 7.87], ["上课工厂", r => r.parties.demo, 27.54], ["合作公司留作支出", r => r.parties.coKept, 9.6],
-                ["ERP 技术方", r => r.lines.erp.tech, 69.86], ["AI 报价助手 合作公司", r => r.lines.proj[0].co, 1.52], ["GEO 介绍人", r => r.lines.geo.introP + r.lines.geo.introO, 2.43],
-                ["合作公司收入", r => r.coRev, 20.07], ["业绩奖", r => r.company.bonus, 3.141], ["分红", r => r.company.div, 7.329]];
-  function deckInput() {
-    const d = JSON.parse(JSON.stringify(DEFAULTS));
-    Object.keys(d.tax).forEach(k => { d.tax[k] = [0]; });
-    d.company.legalReserve = [0];
-    d.others = [{ id: "o1", name: "其他销售 1", join: 1, c: 1 }];
-    d.erp.onsiteDays = [30]; d.erp.devDays = [0]; d.erp.changeDays = [0];
-    d.company.reserveRate = [1]; d.company.reserveCapRate = [0]; d.company.reserveMin = [5]; d.erp.sales = { p1: [4], o1: [2] }; d.erp.own = {};
-    d.projects = [{ id: "j1", name: "AI 报价助手", launch: 1, trials: ["p1"], rdDays: 60, hardware: 1,
-                    price: [4], onsiteDays: [0], devDays: [0], changeDays: [0], maintRate: [0.10], sales: { p1: [3], o1: [2] }, own: {} }];
-    d.geo.sales = { p1: [2], o1: [2] }; d.geo.own = {};
-    d.course.hosts = { ext: [4] }; d.course.referrals = {};
-    return d;
-  }
+  /* 核对算法用：默认值第 1 年（扣技术方成本、税前）应得到下面 12 个数 */
+  const DECK = [["总收入", r => r.gross, 109.99], ["技术方分得", r => r.parties.tech, 60.43], ["技术方利润", r => r.tech.profit, 38.09],
+                ["技术方成本", r => r.tech.cost.total, 22.34], ["销售合伙人（税前）", r => { const p = r.people[0]; return p.intro + p.bonus + p.div + p.demo; }, 30.98],
+                ["合作公司留存（税前）", r => r.parties.coKept + r.company.cit, 6.58], ["增值税及附加", r => r.vat, 6.6],
+                ["ERP 技术方", r => r.lines.erp.tech, 36.72], ["AI 销售工作流 合作公司", r => r.lines.proj[0].co, 0.423], ["GEO 介绍人", r => r.lines.geo.introP + r.lines.geo.introO, 0.76],
+                ["合作公司收入", r => r.coRev, 8.44], ["分红", r => r.company.div, 1.21]];
+  function deckInput() { return JSON.parse(JSON.stringify(DEFAULTS)); }
   function selfCheck() {
     const r = compute(deckInput())[0];
     return DECK.map(([name, f, want]) => { const got = f(r); return { name, want, got, ok: Math.abs(got - want) < 0.006 }; });
