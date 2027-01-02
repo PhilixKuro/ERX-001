@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang='zh-CN'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>排产界面原型（假数据）</title>
+<!-- P1-S11-R6 C 步 TS-015 设计稿附带原型。双击即开，不连后端；数据结构同开发方案 Part2 的 fc.queue.get_board。
+     正式页面用 meeting1 抽出的共用样式，这里为了单文件能打开，只用几个本地变量。 -->
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#e3e6eb;--text:#1f2328;--muted:#6b7280;--accent:#2563eb;--danger:#dc2626;--warn:#d97706;--off:#eef0f3;--row-h:54px;--head-w:150px;--side-w:230px}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;color:var(--text);background:var(--bg)}
+.top{display:flex;gap:10px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:16px;margin:0 8px 0 0}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.seg .btn{border-radius:0;margin-left:-1px}.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0}.seg .btn.on{background:#e8efff;border-color:var(--accent)}
+.legend{margin-left:auto;display:flex;gap:12px;color:var(--muted);font-size:12px}
+.main{display:grid;grid-template-columns:var(--side-w) 1fr;height:calc(100vh - 106px)}
+.side{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:8px}
+.side h2{font-size:13px;margin:4px 4px 8px;color:var(--muted)}
+.side.drop{outline:3px dashed var(--accent);outline-offset:-6px}
+.pcard{border:1px solid var(--line);border-left:6px solid #999;border-radius:8px;padding:6px 8px;margin-bottom:6px;background:#fff;cursor:grab;touch-action:none;user-select:none}
+.pcard .no{font-size:18px;font-weight:700}
+.pcard.overdue{border-color:var(--danger)}
+.muted{color:var(--muted);font-size:12px}
+.board{overflow:auto;position:relative;background:var(--panel)}
+.axis,.row{display:flex;min-width:100%}
+.axis{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);height:42px}
+.rhead{flex:0 0 var(--head-w);position:sticky;left:0;z-index:4;background:var(--panel);border-right:1px solid var(--line);padding:6px 8px;font-size:13px}
+.lane{position:relative;flex:1;height:var(--row-h);border-bottom:1px solid var(--line)}
+.axis .lane{height:42px;border:0}
+.tick{position:absolute;top:22px;font-size:11px;color:var(--muted);transform:translateX(-50%)}
+.day{position:absolute;top:3px;font-size:12px;font-weight:600;border-left:1px solid var(--line);padding-left:4px}
+.row.dim .lane{opacity:.3}
+.row.target .lane{background:#f0f6ff}
+.off{position:absolute;top:0;bottom:0;background:var(--off)}
+.down{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#f3d4d4 0 6px,#fff 6px 12px)}
+.now{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);z-index:2}
+.blk{position:absolute;top:7px;height:calc(var(--row-h) - 14px);border-radius:6px;padding:2px 6px;font-size:12px;overflow:hidden;white-space:nowrap;cursor:grab;border:2px solid rgba(0,0,0,.08);color:#102a43;touch-action:none;user-select:none;z-index:3}
+.blk .no{font-weight:700;font-size:14px}
+.blk.started{cursor:not-allowed;box-shadow:inset 5px 0 0 #0f172a}
+.blk.started .no::before{content:'▶ '}
+.blk.locked{cursor:not-allowed}
+.blk .lock{position:absolute;right:3px;top:1px;font-size:12px;cursor:pointer;opacity:.35}
+.blk.locked .lock{opacity:1}
+.blk.overdue{border-color:var(--danger);border-width:3px}
+.blk.preview{border-style:dashed;border-color:#334155;opacity:.9}
+.blk.sel{outline:3px solid #0f172a}
+.ghost{position:fixed;pointer-events:none;z-index:50;border-radius:6px;padding:4px 8px;font-size:12px;background:#dbeafe;border:2px dashed var(--accent);box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.ghost.bad{border-color:var(--danger);background:#fee2e2}
+.caret{position:absolute;top:4px;bottom:4px;width:3px;background:var(--accent);z-index:6}
+.load{height:6px;background:#e5e7eb;border-radius:3px;margin-top:4px;overflow:hidden}.load i{display:block;height:100%;background:#60a5fa}.load.hot i{background:var(--danger)}
+.detail{height:40px;border-top:1px solid var(--line);background:var(--panel);padding:10px 14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 14px;border-radius:8px;z-index:60;display:none}
+.panel{position:fixed;right:12px;top:60px;width:310px;max-height:70vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:12px;z-index:40;display:none}
+.mlist{display:none}
+@media (max-width:768px){.main,.detail,.legend{display:none}.mlist{display:block;padding:8px}}
+</style>
+</head>
+<body>
+<div class='top'>
+  <h1>排产</h1>
+  <span class='seg' id='range'><button class='btn on' data-d='3'>3 天</button><button class='btn' data-d='7'>7 天</button></span>
+  <button class='btn primary' id='autoBtn'>一键按交期排</button>
+  <button class='btn' id='refreshBtn'>刷新</button>
+  <label class='muted'>身份 <select id='role'><option value='sup'>生产主管</option><option value='boss'>老板（只读）</option></select></label>
+  <label class='muted'><input type='checkbox' id='conflict'> 模拟别人刚改过队列</label>
+  <div class='legend'><span>▶ 已开始</span><span>🔒 锁定</span><span style='color:var(--danger)'>红框 超交期</span><span>虚线 一键排预览</span><span>灰底 非工作时段</span><span>斜纹 停机</span></div>
+</div>
+<div class='main'><aside class='side' id='side'></aside><section class='board' id='board'></section></div>
+<div class='detail' id='detail'>点一张卡看详情</div>
+<div class='mlist' id='mlist'></div>
+<div class='panel' id='previewPanel'></div>
+<div class='toast' id='toast'></div>
+<script>
+// ===== 1. 假数据（结构同 fc.queue.get_board；名字沿用 meeting1 的场景） =====
+const NOW = new Date('2027-01-04T09:00:00');          // 周一 09:00；已开始的卡从 08:00 上班时开始
+const WORK = { start: 8, end: 17 };                     // 每天 08–17，周日休息
+const HOLIDAYS = ['2027-01-10'];
+const MACHINES = [
+  { ws: '绕簧 1', type: 'coil' }, { ws: '绕簧 2', type: 'coil' },
+  { ws: '磨端 1', type: 'grind' }, { ws: '磨端 2', type: 'grind' },
+  { ws: '回火炉', type: 'temper' },
+];
+const DOWNTIMES = { '磨端 1': [['2027-01-05T09:00:00', '2027-01-05T10:00:00']] };
+const OPS = [['绕簧', 'coil'], ['磨端', 'grind'], ['回火', 'temper']];
+const ORDERS = [
+  { wo: 'WO-101', no: 'A-07', spec: 'OD25-H50-YL', qty: 800, due: '2027-01-05', mins: [210, 150, 240] },
+  { wo: 'WO-102', no: 'A-09', spec: 'OD30-H60-BL', qty: 600, due: '2027-01-06', mins: [240, 120, 240] },
+  { wo: 'WO-103', no: 'A-12', spec: 'OD25-H50-YL', qty: 1200, due: '2027-01-05', mins: [280, 200, 300] },
+  { wo: 'WO-104', no: 'A-13', spec: 'OD20-H40-RD', qty: 500, due: '2027-01-07', mins: [150, 90, 180] },
+  { wo: 'WO-105', no: 'A-15', spec: 'OD35-H80-GN', qty: 300, due: '2027-01-06', mins: [180, 120, 240] },
+  { wo: 'WO-106', no: 'A-16', spec: 'OD25-H60-YL', qty: 900, due: '2027-01-08', mins: [240, 160, 240] },
+];
+// 初始排法：[工单, 第几道, 机器, 排位, 附加状态]
+const INITIAL = [
+  ['WO-101', 1, '绕簧 1', 1, { started: true }], ['WO-101', 2, '磨端 1', 1], ['WO-101', 3, '回火炉', 1],
+  ['WO-102', 1, '绕簧 2', 1], ['WO-102', 2, '磨端 2', 1],
+  ['WO-103', 1, '绕簧 1', 2], ['WO-103', 2, '磨端 1', 2, { locked: true }],
+  ['WO-105', 1, '绕簧 1', 3],
+];
+
+// ===== 2. 假后端：日历、推算、move、set_locked、一键排（与开发方案 Part2 TS-009、Part4 TS-014 同一算法） =====
+const S = { cards: {}, versions: {}, times: {}, preview: null, days: 3, sel: null };
+const HUES = [210, 140, 35, 280, 190, 55];                 // 不用红色系，免得和「超交期」红框混淆
+function ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function fmt(d) { return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function err(status, message) { const e = new Error(message); e.status = status; return e; }
+
+function initData() {
+  S.cards = {}; S.versions = {}; S.preview = null;
+  ORDERS.forEach((o, oi) => OPS.forEach(([op, type], i) => {
+    const jc = `${o.wo}-${i + 1}`;
+    S.cards[jc] = { jc, wo: o.wo, no: o.no, spec: o.spec, qty: o.qty, due: o.due, seq: i + 1, op, type,
+      mins: o.mins[i], ws: null, pos: 0, locked: false, started: false, startedAt: null, hue: HUES[oi % HUES.length] };
+  }));
+  for (const [wo, seq, ws, pos, extra] of INITIAL) {
+    const c = S.cards[`${wo}-${seq}`]; Object.assign(c, { ws, pos }, extra || {});
+    if (c.started) c.startedAt = new Date(+NOW - 60 * 60000);
+  }
+  MACHINES.forEach(m => { S.versions[m.ws] = 1; });
+  recompute();
+}
+
+function isWorkDay(d) { return d.getDay() !== 0 && !HOLIDAYS.includes(ymd(d)); }
+function dayWindows(ws, day) {                              // 该天的可用时段 = 工作时段 − 停机
+  if (!isWorkDay(day)) return [];
+  const a = new Date(day); a.setHours(WORK.start, 0, 0, 0);
+  const b = new Date(day); b.setHours(WORK.end, 0, 0, 0);
+  let segs = [[a, b]];
+  for (const [x, y] of (DOWNTIMES[ws] || []).map(p => p.map(s => new Date(s)))) {
+    segs = segs.flatMap(([s, e]) => (y <= s || x >= e) ? [[s, e]] : [...(x > s ? [[s, x]] : []), ...(y < e ? [[y, e]] : [])]);
+  }
+  return segs;
+}
+function addMinutes(ws, t, mins) {
+  let day = new Date(t); day.setHours(0, 0, 0, 0);
+  let cur = new Date(t), left = mins;
+  for (let i = 0; i < 400; i++) {
+    for (const [s, e] of dayWindows(ws, day)) {
+      if (e <= cur) continue;
+      const st = s > cur ? s : cur, cap = (e - st) / 60000;
+      if (left <= cap) return new Date(+st + left * 60000);
+      left -= cap; cur = e;
+    }
+    day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  }
+  throw err(417, '这台机器一年内排不下');
+}
+function nextInstant(ws, t) { return addMinutes(ws, t, 0); }
+function workMinutesBetween(ws, a, b) {
+  let n = 0, day = new Date(a); day.setHours(0, 0, 0, 0);
+  while (day < b) {
+    for (const [s, e] of dayWindows(ws, day)) { const x = Math.max(+s, +a), y = Math.min(+e, +b); if (y > x) n += (y - x) / 60000; }
+    day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  }
+  return n;
+}
+function queueOf(cards, ws) { return Object.values(cards).filter(c => c.ws === ws && c.pos > 0).sort((a, b) => a.pos - b.pos); }
+function pending(cards) { return Object.values(cards).filter(c => c.pos === 0).sort((a, b) => a.due.localeCompare(b.due) || a.wo.localeCompare(b.wo) || a.seq - b.seq); }
+function allowed(c) { return MACHINES.filter(m => m.type === c.type).map(m => m.ws); }
+function renumber(list) { list.forEach((c, i) => { c.pos = i + 1; }); }
+function upstreamEnd(cards, res, c) {
+  let m = 0;
+  for (const o of Object.values(cards)) if (o.wo === c.wo && o.seq < c.seq && o.pos > 0 && res[o.jc]) m = Math.max(m, +res[o.jc][1]);
+  return m || null;
+}
+function simulate(cards) {                                   // 同开发方案 Part4 TS-014 第 1 条的 simulate
+  const res = {};
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = false;
+    for (const m of MACHINES) {
+      let free = NOW;
+      for (const c of queueOf(cards, m.ws)) {
+        let st, en;
+        if (c.started) {
+          st = c.startedAt;
+          const done = workMinutesBetween(m.ws, c.startedAt, NOW);
+          en = addMinutes(m.ws, nextInstant(m.ws, free > NOW ? free : NOW), Math.max(c.mins - done, 0));
+        } else {
+          const up = upstreamEnd(cards, res, c);
+          st = nextInstant(m.ws, new Date(Math.max(+free, up || 0, +NOW)));
+          en = addMinutes(m.ws, st, c.mins);
+        }
+        free = en;
+        const old = res[c.jc];
+        if (!old || +old[0] !== +st || +old[1] !== +en) { res[c.jc] = [st, en]; changed = true; }
+      }
+    }
+    if (!changed) break;
+  }
+  return res;
+}
+function overdue(cards, res, wo) {                          // 最后一道全都已排时才判
+  const all = Object.values(cards).filter(c => c.wo === wo);
+  const last = Math.max(...all.map(c => c.seq));
+  const lastCards = all.filter(c => c.seq === last);
+  if (lastCards.some(c => c.pos === 0 || !res[c.jc])) return false;
+  const due = new Date(`${all[0].due}T23:59:59`);
+  return lastCards.some(c => res[c.jc][1] > due);
+}
+function loadOf(ws) {
+  const q = queueOf(S.cards, ws);
+  if (!q.length) return { hours: 0, ratio: 0 };
+  const mins = q.reduce((n, c) => n + (c.started ? Math.max(c.mins - workMinutesBetween(ws, c.startedAt, NOW), 0) : c.mins), 0);
+  const span = workMinutesBetween(ws, NOW, S.times[q[q.length - 1].jc][1]);
+  return { hours: mins / 60, ratio: span ? mins / span : 0 };
+}
+function recompute() { S.times = simulate(S.cards); }
+
+const api = {                                                // 假的 v1 接口，行为对齐真接口
+  move(jc, ws, pos, ver, fromVer) {
+    const c = S.cards[jc];
+    if (c.started) throw err(417, '已开始的卡不能移动');
+    if (c.locked) throw err(417, '请先解锁');
+    const src = c.pos > 0 ? c.ws : null;
+    if (takeConflict([ws, src])) throw err(409, '队列刚被别人改过，已刷新');
+    if (!ws) {
+      if (ver !== S.versions[src]) throw err(409, '队列刚被别人改过，已刷新');
+      c.pos = 0; renumber(queueOf(S.cards, src)); S.versions[src]++;
+    } else {
+      if (!allowed(c).includes(ws)) throw err(417, '这台机器不能做这道工序');
+      if (pos < 1) throw err(417, '排位不对');
+      if (ver !== S.versions[ws] || (src && src !== ws && fromVer !== S.versions[src])) throw err(409, '队列刚被别人改过，已刷新');
+      const list = queueOf(S.cards, ws).filter(x => x.jc !== jc);
+      const startedN = list.filter(x => x.started).length;
+      list.splice(Math.min(Math.max(pos - 1, startedN), list.length), 0, c);
+      c.ws = ws; renumber(list); S.versions[ws]++;
+      if (src && src !== ws) { renumber(queueOf(S.cards, src)); S.versions[src]++; }
+    }
+    recompute();
+  },
+  setLocked(jc, locked) {
+    const c = S.cards[jc];
+    if (c.started) throw err(417, '已开始的卡不能解锁');
+    if (takeConflict([c.ws])) throw err(409, '队列刚被别人改过，已刷新');
+    c.locked = locked; S.versions[c.ws]++;
+  },
+  // previewByDue、applyPreview 在第 5 节补
+};
+function takeConflict(wss) {                                 // 勾了「模拟别人刚改过」就让这次写入撞一次版本号
+  const box = document.getElementById('conflict');
+  if (!box.checked) return false;
+  box.checked = false; wss.filter(Boolean).forEach(ws => { S.versions[ws]++; });
+  return true;
+}
+
+// ===== 3. 渲染：电脑端板面 =====
+const $ = id => document.getElementById(id);
+const VIS = { from: 7, to: 18 }, HPD = VIS.to - VIS.from;   // 每天只画 07–18，夜间压缩掉
+let PPH = 60;                                              // 每小时多少像素
+function canEdit() { return $('role').value === 'sup'; }
+function day0() { return new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()); }
+function dayN(n) { const d = day0(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function xOf(t) {
+  const d = new Date(t);
+  const di = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - day0()) / 86400000);
+  if (di < 0) return 0;
+  if (di >= S.days) return S.days * HPD * PPH;
+  const h = Math.min(Math.max(d.getHours() + d.getMinutes() / 60, VIS.from), VIS.to);
+  return (di * HPD + h - VIS.from) * PPH;
+}
+function view() { return S.preview || { cards: S.cards, times: S.times, moved: null }; }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { t.style.display = 'none'; }, 2600); }
+function fail(e) { toast(e.message); if (e.status === 409) { recompute(); render(); } }
+
+function shadeHtml(ws) {                                   // 非工作时段灰底、停机斜纹、当前时间线
+  let h = '';
+  for (let d = 0; d < S.days; d++) {
+    const base = d * HPD * PPH, day = dayN(d);
+    if (!isWorkDay(day)) { h += `<div class='off' style='left:${base}px;width:${HPD * PPH}px'></div>`; continue; }
+    if (WORK.start > VIS.from) h += `<div class='off' style='left:${base}px;width:${(WORK.start - VIS.from) * PPH}px'></div>`;
+    if (WORK.end < VIS.to) h += `<div class='off' style='left:${base + (WORK.end - VIS.from) * PPH}px;width:${(VIS.to - WORK.end) * PPH}px'></div>`;
+  }
+  for (const [a, b] of (DOWNTIMES[ws] || []).map(p => p.map(s => new Date(s)))) {
+    const x = xOf(a), w = xOf(b) - x;
+    if (w > 0) h += `<div class='down' style='left:${x}px;width:${w}px' title='停机 ${fmt(a)}–${fmt(b)}'></div>`;
+  }
+  return h + `<div class='now' style='left:${xOf(NOW)}px'></div>`;
+}
+function blockHtml(c, v) {
+  const [st, en] = v.times[c.jc];
+  const x = xOf(st), w = Math.max(xOf(en) - x, 26);
+  const od = overdue(v.cards, v.times, c.wo);
+  const cls = ['blk', c.started && 'started', c.locked && 'locked', od && 'overdue',
+    v.moved && v.moved.has(c.jc) && 'preview', S.sel === c.wo && 'sel'].filter(Boolean).join(' ');
+  const lock = c.locked || (canEdit() && !c.started && w >= 70) ?`<span class='lock' data-lock='${c.jc}' title='锁定／解锁'>🔒</span>` : '';
+  return `<div class='${cls}' data-jc='${c.jc}' style='left:${x}px;width:${w}px;background:hsl(${c.hue} 70% 86%)'
+    title='${c.no} ${c.op} ${c.qty} 件　${fmt(st)}–${fmt(en)}　交期 ${c.due}'><span class='no'>${c.no}</span> ${c.op}${w > 120 ? ` · ${c.qty}` : ''}${od ? ` <b style='color:var(--danger)'>交期 ${c.due.slice(5)}</b>` : ''}${lock}</div>`;
+}
+function renderBoard(v) {
+  const board = $('board');
+  const width = Math.max(board.clientWidth - 150, 600);
+  PPH = Math.max(width / (S.days * HPD), 18);
+  const laneW = S.days * HPD * PPH;
+  let h = `<div class='axis'><div class='rhead'>机器 ／ 负荷</div><div class='lane' style='min-width:${laneW}px'>`;
+  for (let d = 0; d < S.days; d++) {
+    const day = dayN(d);
+    h += `<div class='day' style='left:${d * HPD * PPH}px'>${day.getMonth() + 1}/${day.getDate()} 周${'日一二三四五六'[day.getDay()]}</div>`;
+    for (let hr = VIS.from + 1; hr < VIS.to; hr += PPH < 32 ? 2 : 1) h += `<div class='tick' style='left:${(d * HPD + hr - VIS.from) * PPH}px'>${hr}</div>`;
+  }
+  h += `</div></div>`;
+  for (const m of MACHINES) {
+    const ld = loadOf(m.ws), pct = Math.round(ld.ratio * 100);
+    h += `<div class='row' data-ws='${m.ws}'><div class='rhead'><b>${m.ws}</b> <span class='muted'>${pct}% · ${ld.hours.toFixed(1)} h</span>
+      <div class='load ${ld.ratio > 1 ? 'hot' : ''}'><i style='width:${Math.min(pct, 100)}%'></i></div></div>
+      <div class='lane' style='min-width:${laneW}px'>${shadeHtml(m.ws)}${queueOf(v.cards, m.ws).map(c => blockHtml(c, v)).join('')}</div></div>`;
+  }
+  board.innerHTML = h;
+}
+function renderSide(v) {
+  const list = pending(v.cards), today = ymd(NOW);
+  $('side').innerHTML = `<h2>待排（${list.length}）${canEdit() ? '　拖到右边的机器上' : ''}</h2>` + (list.map(c =>
+    `<div class='pcard ${c.due < today ? 'overdue' : ''}' data-jc='${c.jc}' style='border-left-color:hsl(${c.hue} 60% 60%)'>
+      <div><span class='no'>${c.no}</span> ${c.op}</div><div class='muted'>${c.spec}　${c.qty} 件　${c.mins} 分钟</div><div class='muted'>交期 ${c.due}</div></div>`
+  ).join('') || `<div class='muted' style='padding:8px'>没有待排的卡</div>`);
+}
+function renderDetail() {
+  const v = view(), all = Object.values(v.cards).filter(c => c.wo === S.sel).sort((a, b) => a.seq - b.seq);
+  if (!all.length) { $('detail').textContent = '点一张卡看详情'; return; }
+  const c0 = all[0];
+  $('detail').textContent = `${c0.no}　${c0.spec}　${c0.qty} 件　交期 ${c0.due}：` + all.map(c => c.pos
+    ? `${c.op} → ${c.ws} 第 ${c.pos} 位（${fmt(v.times[c.jc][0])}–${fmt(v.times[c.jc][1])}）` : `${c.op} → 待排`).join('　→　');
+}
+function render() {
+  const v = view();
+  renderBoard(v); renderSide(v); renderDetail();
+  if (typeof renderMobile === 'function') renderMobile(v);
+  $('autoBtn').disabled = !canEdit() || !!S.preview;
+}
+
+document.addEventListener('click', e => {
+  const lk = e.target.closest('[data-lock]');
+  if (lk) {
+    e.stopPropagation();
+    if (!canEdit() || S.preview) return;
+    const c = S.cards[lk.dataset.lock];
+    try { api.setLocked(c.jc, !c.locked); toast(c.locked ? `${c.no} ${c.op} 已锁定` : `${c.no} ${c.op} 已解锁`); } catch (x) { fail(x); }
+    render(); return;
+  }
+  const el = e.target.closest('.blk, .pcard');
+  if (el && !drag.moved) { S.sel = view().cards[el.dataset.jc].wo; render(); }
+});
+$('range').addEventListener('click', e => {
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  S.days = +b.dataset.d; [...$('range').children].forEach(x => x.classList.toggle('on', x === b)); render();
+});
+$('refreshBtn').addEventListener('click', () => { recompute(); render(); toast('已刷新'); });
+$('role').addEventListener('change', render);
+window.addEventListener('resize', () => render());
+const drag = { moved: false };                              // 第 4 节用
+
+// ===== 4. 拖动 =====
+// 按住 6 像素以上才算拖动，否则当单击看详情；插入位置只看落在哪两张卡之间，不留空档（设计稿 1.2）
+function cloneCards() { const o = {}; for (const [k, c] of Object.entries(S.cards)) o[k] = { ...c }; return o; }
+function placeInto(cards, jc, ws, idx) {
+  const c = cards[jc], src = c.pos > 0 ? c.ws : null;
+  if (!ws) { c.pos = 0; if (src) renumber(queueOf(cards, src)); return; }
+  const list = queueOf(cards, ws).filter(x => x.jc !== jc);
+  list.splice(idx, 0, c); c.ws = ws; renumber(list);
+  if (src && src !== ws) renumber(queueOf(cards, src));
+}
+function clearDragMarks() {
+  document.querySelectorAll('.row').forEach(r => r.classList.remove('dim', 'target'));
+  $('side').classList.remove('drop');
+  if (drag.caret) drag.caret.remove();
+  drag.caret = null;
+}
+function startDrag() {
+  const ok = allowed(drag.c);
+  document.querySelectorAll('.board .row').forEach(r => r.classList.toggle('dim', !ok.includes(r.dataset.ws)));
+  const src = document.querySelector(`[data-jc='${drag.c.jc}']`);
+  if (src) src.style.opacity = '.3';
+  drag.ghost = document.createElement('div');
+  drag.ghost.className = 'ghost';
+  document.body.appendChild(drag.ghost);
+}
+function onMove(e) {
+  const c = drag.c, g = drag.ghost;
+  g.style.left = `${e.clientX + 14}px`; g.style.top = `${e.clientY + 14}px`;
+  clearDragMarks();
+  const ok = allowed(c);
+  document.querySelectorAll('.board .row').forEach(r => r.classList.toggle('dim', !ok.includes(r.dataset.ws)));
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  drag.target = null;
+  if (under && under.closest('.side')) {
+    $('side').classList.add('drop');
+    drag.target = { ws: null };
+    g.className = 'ghost'; g.textContent = `${c.no} ${c.op} → 退回待排`;
+    return;
+  }
+  const row = under && under.closest('.board .row');
+  if (!row) { g.className = 'ghost bad'; g.textContent = `${c.no} ${c.op}：松手不动`; return; }
+  const ws = row.dataset.ws;
+  if (!ok.includes(ws)) { g.className = 'ghost bad'; g.textContent = `${ws} 不能做${c.op}，松手不动`; return; }
+  row.classList.add('target');
+  const lane = row.querySelector('.lane'), xIn = e.clientX - lane.getBoundingClientRect().left;
+  const others = queueOf(S.cards, ws).filter(x => x.jc !== c.jc);
+  let idx = others.filter(x => (xOf(S.times[x.jc][0]) + xOf(S.times[x.jc][1])) / 2 < xIn).length;
+  idx = Math.max(idx, others.filter(x => x.started).length);    // 已开始的卡固定在最前
+  const caretX = idx === 0 ? (others.length ? xOf(S.times[others[0].jc][0]) : xOf(NOW)) : xOf(S.times[others[idx - 1].jc][1]);
+  drag.caret = document.createElement('div');
+  drag.caret.className = 'caret'; drag.caret.style.left = `${caretX - 1}px`;
+  lane.appendChild(drag.caret);
+  const trial = cloneCards(); placeInto(trial, c.jc, ws, idx);   // 估算松手后的结果；真接口以服务器返回为准
+  const t = simulate(trial), late = overdue(trial, t, c.wo);
+  g.className = late ? 'ghost bad' : 'ghost';
+  g.textContent = `${c.no} ${c.op} → ${ws} 第 ${idx + 1} 位，预计 ${fmt(t[c.jc][1])} 完成${late ? '，会超交期' : ''}`;
+  drag.target = { ws, pos: idx + 1 };
+}
+function drop() {
+  const c = drag.c, tg = drag.target;
+  clearDragMarks();
+  if (drag.ghost) drag.ghost.remove();
+  drag.ghost = null;
+  if (!tg) { render(); return; }                               // 落在别处：弹回
+  try {
+    if (!tg.ws) {
+      if (c.pos === 0) { render(); return; }
+      api.move(c.jc, null, 0, S.versions[c.ws]);
+      toast(`${c.no} ${c.op} 已退回待排`);
+    } else {
+      if (c.ws === tg.ws && c.pos === tg.pos) { render(); return; }
+      const fromVer = c.pos > 0 && c.ws !== tg.ws ? S.versions[c.ws] : undefined;
+      api.move(c.jc, tg.ws, tg.pos, S.versions[tg.ws], fromVer);
+      toast(`${c.no} ${c.op} 已排到 ${tg.ws} 第 ${tg.pos} 位`);
+    }
+  } catch (x) { fail(x); }
+  render();
+}
+Object.assign(drag, { c: null, ghost: null, caret: null, target: null, sx: 0, sy: 0 });
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('[data-lock]') || !canEdit() || S.preview) return;
+  const el = e.target.closest('.board .blk, .side .pcard');
+  if (!el) return;
+  Object.assign(drag, { c: S.cards[el.dataset.jc], sx: e.clientX, sy: e.clientY, moved: false, target: null });
+});
+document.addEventListener('pointermove', e => {
+  if (!drag.c) return;
+  if (!drag.moved) {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+    if (drag.c.started) { toast('已开始的卡不能移动'); drag.c = null; return; }
+    if (drag.c.locked) { toast('请先解锁'); drag.c = null; return; }
+    drag.moved = true; startDrag();
+  }
+  e.preventDefault();
+  onMove(e);
+});
+document.addEventListener('pointerup', () => {
+  if (!drag.c) return;
+  if (drag.moved) drop();
+  drag.c = null;
+  setTimeout(() => { drag.moved = false; }, 0);              // 让随后的 click 知道刚才是拖动
+});
+
+// ===== 5. 一键排预览、手机端列表 =====
+// 一键排：同开发方案 Part4 TS-014 的 preview_by_due／apply_preview；预览不改 S.cards，确认时核对版本号
+api.previewByDue = function (onlyUnscheduled) {
+  const cards = cloneCards(), order = Object.fromEntries(ORDERS.map((o, i) => [o.wo, i]));
+  const keep = {};
+  for (const m of MACHINES) {
+    keep[m.ws] = queueOf(cards, m.ws).filter(c => onlyUnscheduled || c.started || c.locked)
+      .sort((a, b) => (b.started - a.started) || a.pos - b.pos);
+  }
+  const scope = Object.values(cards).filter(c => c.pos === 0 || (!onlyUnscheduled && !c.started && !c.locked))
+    .sort((a, b) => a.due.localeCompare(b.due) || order[a.wo] - order[b.wo] || a.seq - b.seq || a.jc.localeCompare(b.jc));
+  scope.forEach(c => { c.pos = 0; });
+  MACHINES.forEach(m => renumber(keep[m.ws]));
+  const base = simulate(cards), endOf = {}, free = {};
+  for (const [jc, t] of Object.entries(base)) endOf[jc] = t[1];
+  for (const m of MACHINES) { const q = keep[m.ws]; free[m.ws] = q.length ? base[q[q.length - 1].jc][1] : NOW; }
+  for (const c of scope) {
+    let up = 0;
+    for (const o of Object.values(cards)) if (o.wo === c.wo && o.seq < c.seq && endOf[o.jc]) up = Math.max(up, +endOf[o.jc]);
+    let best = null;
+    for (const ws of allowed(c).sort()) {
+      const st = nextInstant(ws, new Date(Math.max(+free[ws], up, +NOW))), en = addMinutes(ws, st, c.mins);
+      if (!best || en < best.en) best = { ws, en };
+    }
+    c.ws = best.ws; keep[best.ws].push(c); renumber(keep[best.ws]);
+    free[best.ws] = best.en; endOf[c.jc] = best.en;
+  }
+  const moved = new Set(scope.filter(c => { const o = S.cards[c.jc]; return o.pos === 0 || o.ws !== c.ws || o.pos !== c.pos; }).map(c => c.jc));
+  S.preview = { cards, times: simulate(cards), moved, versions: { ...S.versions } };
+};
+api.applyPreview = function () {
+  const p = S.preview;
+  if (!p) throw err(417, '预览已过期，请重新排');
+  S.preview = null;                                          // 不论成败，这次预览都用掉了
+  const touched = MACHINES.map(m => m.ws);
+  if (takeConflict(touched) || touched.some(ws => p.versions[ws] !== S.versions[ws])) {
+    throw err(409, '有机器的队列刚被别人改过，这次预览作废，请重新排');
+  }
+  for (const c of Object.values(p.cards)) Object.assign(S.cards[c.jc], { ws: c.ws, pos: c.pos });
+  touched.forEach(ws => { S.versions[ws]++; });
+  recompute();
+};
+
+function closePanel() { $('previewPanel').style.display = 'none'; }
+function openAutoPanel() {
+  const p = $('previewPanel');
+  p.style.display = 'block';
+  p.innerHTML = `<b>一键按交期排</b>
+    <p class='muted'>按交期从早到晚，把卡放到能最早做完的机器的队尾；锁定的卡和已开始的卡不动。先出预览，确认后才生效。</p>
+    <label><input type='radio' name='scope' value='1' checked> 只排待排的卡</label><br>
+    <label><input type='radio' name='scope' value='0'> 待排的，加上已排但没锁、没开始的</label>
+    <div style='margin-top:10px;display:flex;gap:8px'><button class='btn primary' id='pvGo'>预览</button><button class='btn' id='pvClose'>取消</button></div>`;
+}
+function showPreviewResult() {
+  const v = S.preview, p = $('previewPanel');
+  const late = [...new Set(Object.values(v.cards).filter(c => overdue(v.cards, v.times, c.wo)).map(c => c.no))];
+  const moved = [...v.moved].map(jc => v.cards[jc]).sort((a, b) => a.ws.localeCompare(b.ws) || a.pos - b.pos);
+  p.innerHTML = `<b>预览（虚线色块）</b>
+    <p>会超交期的卡：${late.length ? `<b style='color:var(--danger)'>${late.join('、')}</b>` : '没有'}</p>
+    <p class='muted'>动了 ${moved.length} 张：</p>
+    <div class='muted' style='max-height:32vh;overflow:auto'>${moved.map(c => `${c.no} ${c.op} → ${c.ws} 第 ${c.pos} 位，${fmt(v.times[c.jc][1])} 完成`).join('<br>') || '没有要动的卡'}</div>
+    <div style='margin-top:10px;display:flex;gap:8px'><button class='btn primary' id='pvOk'>确认</button><button class='btn' id='pvDrop'>放弃</button></div>`;
+}
+$('autoBtn').addEventListener('click', openAutoPanel);
+$('previewPanel').addEventListener('click', e => {
+  const id = e.target.id;
+  if (id === 'pvClose') closePanel();
+  if (id === 'pvGo') {
+    const only = $('previewPanel').querySelector('input[name=scope]:checked').value === '1';
+    try { api.previewByDue(only); } catch (x) { fail(x); return; }
+    render(); showPreviewResult();
+  }
+  if (id === 'pvOk') {
+    try { api.applyPreview(); toast('已按预览写入'); } catch (x) { fail(x); }
+    closePanel(); render();
+  }
+  if (id === 'pvDrop') { S.preview = null; closePanel(); render(); }
+});
+
+// 手机端：按机器分组的列表，换机器、上移、下移、锁定四个按钮，不做拖动（设计稿第二节）
+document.head.insertAdjacentHTML('beforeend', `<style>
+  .mlist details{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:6px 10px}
+  .mlist summary{font-weight:600;padding:4px 0}
+  .mrow{border-top:1px solid var(--line);padding:8px 0}
+  .mrow .no{font-size:17px;font-weight:700}
+  .mrow.late .no{color:var(--danger)}
+  .mrow .ops{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .mrow .ops .btn,.mrow .ops select{padding:6px 10px;font:inherit;border:1px solid var(--line);border-radius:6px;background:#fff}
+</style>`);
+function mobileRow(c, v, ws) {
+  const t = v.times[c.jc], late = c.pos && overdue(v.cards, v.times, c.wo), edit = canEdit() && !S.preview;
+  const others = allowed(c).filter(x => x !== ws);
+  const select = `<select data-m='to' data-jc='${c.jc}'><option value=''>${ws ? '换机器…' : '排到…'}</option>${(ws ? others : allowed(c)).map(x => `<option>${x}</option>`).join('')}</select>`;
+  const ops = !edit || c.started ? '' : `<div class='ops'>${c.locked ? '' : select}${ws && !c.locked ? `<button class='btn' data-m='up' data-jc='${c.jc}'>上移</button><button class='btn' data-m='down' data-jc='${c.jc}'>下移</button>` : ''}${ws ? `<button class='btn' data-m='lock' data-jc='${c.jc}'>${c.locked ? '解锁' : '锁定'}</button>` : ''}</div>`;
+  return `<div class='mrow ${late ? 'late' : ''}'>${ws ? `${c.pos}. ` : ''}${c.started ? '▶ ' : ''}<span class='no'>${c.no}</span> ${c.op} ${c.qty} 件 ${c.locked ? '🔒' : ''}
+    <div class='muted'>${t && c.pos ? `${fmt(t[0])}–${fmt(t[1])}　` : ''}交期 ${c.due}${late ? '（会超期）' : ''}</div>${ops}</div>`;
+}
+function renderMobile(v) {
+  let h = canEdit() ? `<div style='margin-bottom:8px'><button class='btn primary' data-m='auto' ${S.preview ? 'disabled' : ''}>一键排</button></div>` : '';
+  h += `<details open><summary>待排（${pending(v.cards).length}）</summary>${pending(v.cards).map(c => mobileRow(c, v, null)).join('')}</details>`;
+  for (const m of MACHINES) {
+    const ld = loadOf(m.ws);
+    h += `<details open><summary>${m.ws}　负荷 ${Math.round(ld.ratio * 100)}%${ld.ratio > 1 ? ' ⚠' : ''}</summary>${queueOf(v.cards, m.ws).map(c => mobileRow(c, v, m.ws)).join('') || `<div class='muted mrow'>空</div>`}</details>`;
+  }
+  $('mlist').innerHTML = h;
+}
+$('mlist').addEventListener('click', e => {
+  const b = e.target.closest('button[data-m]');
+  if (!b) return;
+  if (b.dataset.m === 'auto') { openAutoPanel(); return; }
+  const c = S.cards[b.dataset.jc];
+  try {
+    if (b.dataset.m === 'lock') api.setLocked(c.jc, !c.locked);
+    if (b.dataset.m === 'up') { if (c.pos <= 1) return; api.move(c.jc, c.ws, c.pos - 1, S.versions[c.ws]); }
+    if (b.dataset.m === 'down') { if (c.pos >= queueOf(S.cards, c.ws).length) return; api.move(c.jc, c.ws, c.pos + 1, S.versions[c.ws]); }
+  } catch (x) { fail(x); }
+  render();
+});
+$('mlist').addEventListener('change', e => {
+  const s = e.target.closest('select[data-m=to]');
+  if (!s || !s.value) return;
+  const c = S.cards[s.dataset.jc], ws = s.value;
+  const tail = queueOf(S.cards, ws).filter(x => x.jc !== c.jc).length + 1;
+  const fromVer = c.pos > 0 ? S.versions[c.ws] : undefined;
+  try { api.move(c.jc, ws, tail, S.versions[ws], fromVer); toast(`${c.no} ${c.op} 已排到 ${ws} 队尾`); } catch (x) { fail(x); }
+  render();
+});
+
+initData();
+render();
+</script>
+</body>
+</html>
